@@ -17,11 +17,50 @@ let entries=JSON.parse(localStorage.getItem(key)||'[]'),plan,actual,next,last,tr
 function popup(title,body){$('heading').textContent=title;$('content').innerHTML=body;modal.showModal()}
 function toast(s){$('toast').textContent=s;$('toast').className='show';clearTimeout(timer);timer=setTimeout(()=>$('toast').className='',2600)}
 $('close').onclick=()=>modal.close()
-function sync(){
+const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)')
+
+// Keep the final amount in the DOM. Only the two temporary positions use CSS.
+function odometer(target,previous,value,delay=0,quick=false){
+ if(!target||reducedMotion.matches||previous===value||document.body.classList.contains('hide'))return
+ const dir=previous>value?-1:1
+ let place=value%100===0&&!target.querySelector('small')?2:0
+ const walker=document.createTreeWalker(target,NodeFilter.SHOW_TEXT)
+ const nodes=[]
+ while(walker.nextNode())nodes.push(walker.currentNode)
+ const backup=target.innerHTML
+ const animations=[]
+ for(const node of nodes.reverse()){
+  const chars=Array.from(node.data)
+  for(let i=chars.length-1;i>=0;i--){
+   const digit=chars[i]
+   if(!/\d/.test(digit))continue
+   const old=String(previous??0).at(-1-place)??'0'
+   const offset=place++
+   if(old===digit&&previous!=null)continue
+   const wheel=document.createElement('span'),reel=document.createElement('span')
+   wheel.className='wheel'
+   reel.className='reel'
+   reel.textContent=digit
+   reel.dataset.from=old
+   reel.dataset.via=String((+digit-dir+10)%10)
+   reel.style.setProperty('--dir',dir)
+   wheel.append(reel)
+   chars[i]=wheel
+   animations.push(reel.animate([{transform:'translateY('+(-200*dir)+'%)'},{transform:'translateY(0)'}],{
+    duration:quick?245:535,delay:delay+offset*(quick?9:31),easing:'cubic-bezier(.19,.62,.22,1)',fill:'both'
+   }).finished)
+  }
+  node.replaceWith(...chars)
+ }
+ Promise.allSettled(animations).then(()=>{if(target.isConnected)target.innerHTML=backup})
+}
+function sync(saved=false){
+ const previous=last?.balance
  plan=project(entries);actual=plan.rows.filter(r=>!r.auto);last=actual.at(-1);next=plan.rows.find(r=>r.auto)
  let pct=(1-last.balance/loan.principal)*100
  let amount=(last.balance/100).toFixed(2).split('.')
  $('summary').innerHTML='<div class="caption">Остаток долга</div><h1 class="cash">'+number(+amount[0])+'<small>,'+amount[1]+'</small> ₽</h1>'+track(pct)+'<div class="detail split"><b>Погашено '+pct.toFixed(1).replace('.',',')+'%</b><span>из '+cash(loan.principal)+'</span></div><div class="metrics">'+metric('Платёж в месяц',cash(next?loan.monthly:0))+metric('Ставка',String(loan.rate).replace('.',',')+'%')+metric(next?'Погашение':'Погашен',dateText(plan.end))+'</div>'
+ odometer(document.querySelector('#summary h1'),previous,last.balance,saved?320:100)
  const paid=actual.reduce((v,r)=>v+r.pay,0)
  $('overview').innerHTML='<h2>'+icon('ChartNoAxesCombined')+'Итоги кредита<button class="info" aria-label="Об экономии">'+icon('Info')+'</button></h2><div class="metrics">'+metric('Всего внесено',cash(paid))+metric('Из них проценты',cash(paid-loan.principal+last.balance))+metric('Переплата за срок',cash(plan.total))+metric('Экономия ≈',cash(original.total-plan.total))+'</div>'
  $('date').min=last.date;$('date').max=plan.end
@@ -57,6 +96,7 @@ function update(){
   $('max').onclick=()=>{$('amount').value=number(r.cap/100);update()};return
  }
  const saving=plan.total-test.total,early=test.end<plan.end
+ const prior=trial?.r.balance
  trial={item,missing,r,test}
  $('save').disabled=false
  $('result').innerHTML='<div class="distribution"><div class="split"><div><div class="label dot">В основной долг</div><b>'+cash(r.body)+'</b></div><div class="right"><div class="label dot">Проценты</div><b>'+cash(r.fee)+'</b></div></div>'+track(100*r.body/amount)+'</div><div>'+
@@ -67,6 +107,7 @@ function update(){
  line(saving>=0?'Экономия на процентах':'Рост переплаты',cash(Math.abs(saving)),'PiggyBank','dark')+
  (missing.length?'<p>До этой даты учтены платежи по графику ('+missing.length+'). При сохранении их нужно подтвердить.</p>':'')+
  (r.carry?'<p>Останутся начисленные проценты '+cash(r.carry)+'.</p>':'')
+ if(prior!=null)odometer(document.querySelector('#result .row .cash'),prior,r.balance,0,true)
 }
 $('date').oninput=update
 $('amount').oninput=update
@@ -76,9 +117,16 @@ $('quick').onclick=e=>{
  const n=+e.target.dataset.add;if(!n)return
  $('amount').value=number((Number($('amount').value.replace(/\s/g,'').replace(',','.'))||0)+n);update()
 }
-function commit(items,msg){
+function commit(items,msg,saved=false){
  try{localStorage.setItem(key,JSON.stringify(items))}catch{return alert('Не удалось сохранить. Проверьте доступ к памяти устройства.')}
- entries=items;modal.close();sync();toast(msg)
+ entries=items;modal.close();sync(saved);toast(msg)
+ if(saved){
+  window.scrollTo({top:0,behavior:reducedMotion.matches?'instant':'smooth'})
+  $('toast').classList.add('saved')
+  $('toast').insertAdjacentHTML('afterbegin',icon('Check'))
+  $('hero').classList.add('pulse')
+  setTimeout(()=>$('hero').classList.remove('pulse'),1100)
+ }
 }
 $('save').onclick=()=>{
  if(!trial)return
@@ -86,7 +134,7 @@ $('save').onclick=()=>{
  popup('Сохранить платёж?',line('Дата',dateText(r.date,true))+line('Сумма',cash(r.pay))+line('Остаток долга',cash(r.balance))+
  (missing.length?'<p>Подтвердите, что вы также внесли все эти платежи. Они попадут в историю.</p>'+missing.map(m=>line(dateText(m.date),cash(m.pay))).join(''):'')+
  '<p>Запись сохранится на этом устройстве. Деньги со счёта не списываются.</p><button class="primary" id="confirm">'+icon('Check')+(missing.length?'Сохранить все':'Сохранить')+'</button>')
- $('confirm').onclick=()=>{commit([...entries,...[...missing,r].map(x=>({date:x.date,amount:x.pay,id:crypto.randomUUID()}))],'Платёж сохранён');window.scrollTo({top:0,behavior:'smooth'})}
+ $('confirm').onclick=()=>{commit([...entries,...[...missing,r].map(x=>({date:x.date,amount:x.pay,id:crypto.randomUUID()}))],'Платёж сохранён',true)}
 }
 function display(){
  $('home').hidden=page!==0;$('list').hidden=!page
