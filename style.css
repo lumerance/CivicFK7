@@ -23,7 +23,21 @@ nav .active,.primary{color:white;background:var(--ink)}
 .actions button,#close{border-radius:50%;width:40px;height:40px;border:1px solid var(--line)}
 #hero,.card{border-radius:24px;overflow:hidden}
 #hero{margin:26px 0 var(--gap);position:relative;background:linear-gradient(112deg,#eee 0%,#e0e0e0 67%);isolation:isolate}
-.vehicle{position:absolute;right:0;top:50%;width:53%;transform:translateY(-50%);z-index:-1;mask-image:linear-gradient(90deg,transparent,#000 6%)}
+.vehicle{
+ position:absolute;
+ right:2%;
+ top:50%;
+ width:50%;
+ transform:translateY(-50%);
+ z-index:-1;
+ mask-image:linear-gradient(0deg,transparent,#000 9% 84%,transparent),
+  linear-gradient(90deg,transparent,#000 1.3% 99.1%,transparent),
+  linear-gradient(90deg,transparent,#000 11% 89%,transparent),
+  radial-gradient(ellipse 21% 33% at 7% 64%,#000 49%,transparent),
+  radial-gradient(ellipse 19% 34% at 93% 59%,#000 46%,transparent),
+  radial-gradient(ellipse 14% 14% at 93% 25%,#000 52%,transparent);
+ mask-composite:intersect,intersect,add,add,add
+}
 body:not(.locked) .vehicle{animation:drive .94s cubic-bezier(.16,.76,.19,1)}
 @keyframes drive{from{transform:translate(24%,-50%) scale(.91);filter:blur(4px)}}
 #summary{padding:32px 0 32px 36px;width:46%}
@@ -105,7 +119,6 @@ summary b{font-size:16px}
 #summary{padding:23px 0 23px 22px;width:47%}
 nav button{padding:0 10px}
 .metrics b{font-size:16px}.metrics>div{padding:0 3%}
-.vehicle{mask-image:linear-gradient(90deg,transparent,#000 7%),linear-gradient(0deg,transparent,#000 9% 91%,transparent);mask-composite:intersect}
 .brand{font-size:18px}
 }
 @media(max-width:780px){
@@ -122,7 +135,7 @@ nav svg{width:21px;height:21px}
 #hero,.card{border-radius:20px}
 #hero{margin-top:13px;background:linear-gradient(115deg,#eee,#dedede);container-type:inline-size}
 #summary{padding:18px;width:100%}
-.vehicle{width:79%;right:-1%;top:calc(50% + 24px);mask-image:linear-gradient(90deg,transparent,#000 7% 96%,transparent),linear-gradient(0deg,transparent,#000 9% 85%,transparent);mask-composite:intersect}
+.vehicle{width:88%;right:6%;top:calc(50% + 21px)}
 #summary .metrics{justify-content:space-between;margin-top:35cqw}
 .caption{font-size:14px}
 h1{font-size:9.1cqw;margin:3px 0 11px}
@@ -160,7 +173,6 @@ h1.cash{word-spacing:.07em}
 .form .primary{height:55px}
 }
 @media(max-width:780px){
-.vehicle{width:88%;right:6%;top:calc(50% + 24px)}
 #summary .metrics{margin-top:39cqw}
 .detail b{font-size:12px}
 #quick{margin-bottom:0}
