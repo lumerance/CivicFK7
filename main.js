@@ -6,11 +6,17 @@ const dateText=(s,long=false)=>long?new Date(s).toLocaleDateString('ru-RU',{day:
 const metric=(name,value)=>'<div><div class="label">'+name+'</div><b>'+value+'</b></div>'
 const line=(name,value,i='',cls='')=>'<div class="row '+cls+'"><span>'+(i?icon(i):'')+name+'</span><b>'+value+'</b></div>'
 const track=p=>'<div class="track"><i style="width:'+p+'%"></i></div>'
-const period=(a,b)=>{let n=(+b.slice(0,4)-a.slice(0,4))*12+(+b.slice(5,7)-a.slice(5,7))
- if(n&&a.slice(8)>b.slice(8))n--
- let d=new Date(a);d.setUTCMonth(d.getUTCMonth()+n)
- let days=Math.round((Date.parse(b)-d)/day)
- return [n?n+' мес.':'',days?days+' дн.':''].join(' ').trim()||'0 дней'}
+function period(from,to){
+ let months=(+to.slice(0,4)-from.slice(0,4))*12+(+to.slice(5,7)-from.slice(5,7))
+ if(months>0&&shiftMonths(from,months)>to)months--
+ const days=(Date.parse(to)-Date.parse(shiftMonths(from,months)))/day
+ return [months?months+' мес.':'',days?days+' дн.':''].join(' ').trim()
+}
+function parseAmount(value){
+ const decimal=value.replace(/\s/g,'').replace(',','.')
+ const cents=Math.round(Number(decimal)*100)
+ return /^\d+(\.\d{0,2})?$/.test(decimal)&&Number.isSafeInteger(cents)?cents:0
+}
 const startPlan=project(),original=project([],true)
 const key='civic.v1.'+loan.start+'.'+loan.principal
 let entries=JSON.parse(localStorage.getItem(key)||'[]'),plan,actual,next,last,trial,page=0,mode='extra',timer
@@ -64,6 +70,7 @@ function sync(saved=false){
  const paid=actual.reduce((v,r)=>v+r.pay,0)
  $('overview').innerHTML='<h2>'+icon('ChartNoAxesCombined')+'Итоги кредита<button class="info" aria-label="Об экономии">'+icon('Info')+'</button></h2><div class="metrics">'+metric('Всего внесено',cash(paid))+metric('Из них проценты',cash(paid-loan.principal+last.balance))+metric('Переплата за срок',cash(plan.total))+metric('Экономия ≈',cash(original.total-plan.total))+'</div>'
  $('date').min=last.date;$('date').max=plan.end
+ $('compare').disabled=$('targets').disabled=!next
  choose(next?mode:'extra')
  display()
 }
@@ -78,8 +85,7 @@ function choose(type){
 $('planned').onclick=()=>choose('planned')
 $('extra').onclick=()=>choose('extra')
 function update(){
- const d=$('date').value,raw=$('amount').value.replace(/\s/g,'').replace(',','.')
- const amount=Math.round(Number(raw)*100)
+ const d=$('date').value,amount=parseAmount($('amount').value)
  const isPlan=d===next?.date&&amount===next?.pay
  $('planned').classList.toggle('active',isPlan)
  $('extra').classList.toggle('active',!isPlan)
@@ -87,9 +93,9 @@ function update(){
  const invalid=msg=>{$('result').innerHTML='<p>'+msg+'</p>';$('save').disabled=true;trial=null}
  if(!next)return invalid('Кредит погашен. Все платежи можно посмотреть в истории.')
  if(!d||d<last.date||d>plan.end)return invalid('Выберите дату с '+dateText(last.date)+' по '+dateText(plan.end)+'.')
- if(!/^\d+([.]\d{0,2})?$/.test(raw)||!amount)return invalid('Укажите сумму больше нуля с точностью до копеек.')
- const item={date:d,amount,id:'new'}
- const test=project([...entries,item]),r=test.rows.find(x=>x.id==='new')
+ if(!amount)return invalid('Укажите сумму больше нуля с точностью до копеек.')
+ const item={date:d,amount}
+ const {forecast:test,payment:r}=projectPayment(entries,d,amount)
  const missing=test.rows.filter(x=>x.auto&&x.date<d)
  if(amount>r.cap){
   invalid('Для полного погашения достаточно '+cash(r.cap)+'.<button class="wide" id="max">Подставить сумму</button>')
@@ -117,6 +123,122 @@ $('quick').onclick=e=>{
  const n=+e.target.dataset.add;if(!n)return
  $('amount').value=number((Number($('amount').value.replace(/\s/g,'').replace(',','.'))||0)+n);update()
 }
+const scenarioAmounts=['20 000','50 000','100 000']
+
+function openPlanner(compare){
+ const amounts=compare?scenarioAmounts.map((value,index)=>
+  '<article class="scenario" aria-label="Вариант '+(index+1)+'">'+
+  '<label class="field"><span>Сумма досрочно</span><input id="scenario-'+index+'" type="'+
+  (document.body.classList.contains('hide')?'password':'text')+
+  '" inputmode="decimal" autocomplete="off" maxlength="15"><b>₽</b></label>'+
+  '<div class="scenario-result" id="option-'+index+'" aria-live="polite"></div></article>'
+ ).join(''):''
+ popup(compare?'Сравнить суммы':'Сократить срок',
+  '<label class="field planner-date">'+icon('CalendarDays')+'<span>Дата взноса</span>'+
+  '<strong id="planner-formatted"></strong>'+icon('ChevronDown')+
+  '<input id="planner-date" type="date" aria-label="Дата взноса"></label>'+
+  '<div class="planner-baseline">'+line('Погашение по текущему графику',dateText(plan.end))+'</div>'+
+  '<p id="planner-note" class="planner-note" hidden></p>'+
+  (compare?'<div class="scenario-list" tabindex="0" role="region" aria-label="Три варианта платежа">'+amounts+'</div>':
+   '<p class="planner-intro">Минимальные суммы для погашения на 1–6 месяцев раньше. Нажмите на сумму, чтобы подставить её в расчёт.</p>'+
+   '<div id="target-list" aria-live="polite"></div>'))
+
+ const dateInput=$('planner-date')
+ dateInput.min=last.date
+ dateInput.max=plan.end
+ const selectedDate=$('date').value
+ dateInput.value=selectedDate>=last.date&&selectedDate<=plan.end?selectedDate:next.date
+ let regular,limit
+
+ function useAmount(extra){
+  $('date').value=dateInput.value
+  $('amount').value=number((extra+regular)/100)
+  update()
+  modal.close()
+  $('date').scrollIntoView({block:'center',behavior:reducedMotion.matches?'instant':'smooth'})
+ }
+
+ function renderScenario(index){
+  const extra=parseAmount($('scenario-'+index).value)
+  const result=$('option-'+index)
+  if(limit==null||!extra||extra>limit){
+   const message=limit==null?'Выберите дату в пределах графика.':
+    limit===0?'В этот день остаток погашается плановым платежом.':
+    !extra?'Введите сумму больше нуля.':'Для полного погашения достаточно '+cash(limit)+' сверх графика.'
+   result.innerHTML='<p>'+message+'</p>'
+   return
+  }
+  const {forecast,payment}=projectPayment(entries,dateInput.value,extra+regular)
+  const saving=plan.total-forecast.total
+  result.innerHTML=line('Остаток после взноса',cash(payment.balance))+
+   line('Дата погашения',dateText(forecast.end))+
+   line(forecast.end>plan.end?'Срок увеличится':'Срок сократится',
+    forecast.end===plan.end?'Без изменений':period(...[forecast.end,plan.end].sort()))+
+   line(saving<0?'Рост переплаты':'Экономия на процентах',cash(Math.abs(saving)))+
+   '<button class="wide planner-use">Подставить сумму '+icon('ArrowRight')+'</button>'
+  result.querySelector('button').onclick=()=>useAmount(extra)
+ }
+
+ function renderDate(){
+  const date=dateInput.value
+  const valid=date>=dateInput.min&&date<=dateInput.max
+  $('planner-formatted').textContent=date?dateText(date,true):'Выберите дату'
+  limit=null
+  const notes=[]
+  if(valid){
+   regular=plan.rows.find(row=>row.auto&&row.date===date)?.pay??0
+   const {forecast,payment}=projectPayment(entries,date,Infinity)
+   limit=payment.cap-regular
+   if(regular)notes.push('Суммы указаны сверх планового платежа '+cash(regular)+' в этот день.')
+   if(forecast.rows.some(row=>row.auto&&row.date<date)){
+    notes.push('Платежи по графику до выбранной даты учтены.')
+   }
+  }
+  $('planner-note').innerHTML=notes.join(' ')
+  $('planner-note').hidden=!notes.length
+  if(compare){
+   scenarioAmounts.forEach((_,index)=>renderScenario(index))
+   return
+  }
+  const list=$('target-list')
+  if(!valid){
+   list.innerHTML='<p>Выберите дату в пределах графика.</p>'
+   return
+  }
+  const targets=minimumExtraPayments(entries,plan,date,regular,limit)
+  list.innerHTML=targets.map(({months,target,extra,end})=>{
+   const title='На '+months+' '+(months===1?'месяц':months<5?'месяца':'месяцев')
+   const goal='<span class="target-goal"><b>'+title+'</b><small>'+
+    (extra===null?'Внести не позднее '+dateText(target):'Погашение '+dateText(end))+'</small></span>'
+   return extra===null?'<div class="target-row">'+goal+'<span class="target-empty">—</span></div>':
+    '<button class="target-row" data-extra="'+extra+'">'+goal+
+    '<span class="target-value">'+cash(extra)+icon('ChevronRight')+'</span></button>'
+  }).join('')
+  list.querySelectorAll('button').forEach(button=>{
+   button.onclick=()=>useAmount(Number(button.dataset.extra))
+  })
+ }
+
+ dateInput.oninput=renderDate
+ if(compare){
+  scenarioAmounts.forEach((value,index)=>{
+   const input=$('scenario-'+index)
+   input.value=value
+   input.oninput=()=>{
+    scenarioAmounts[index]=input.value
+    renderScenario(index)
+   }
+   input.onblur=()=>{
+    const cents=parseAmount(input.value)
+    if(cents)scenarioAmounts[index]=input.value=number(cents/100)
+   }
+  })
+ }
+ renderDate()
+}
+$('compare').onclick=()=>openPlanner(true)
+$('targets').onclick=()=>openPlanner(false)
+
 function commit(items,msg,saved=false){
  try{localStorage.setItem(key,JSON.stringify(items))}catch{return alert('Не удалось сохранить. Проверьте доступ к памяти устройства.')}
  entries=items;modal.close();sync(saved);toast(msg)

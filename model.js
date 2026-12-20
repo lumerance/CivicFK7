@@ -1,6 +1,12 @@
 // Денежные величины хранятся в копейках, даты — календарные без часового пояса.
 const day=86400000,iso=d=>new Date(d).toISOString().slice(0,10)
 function month(d,n=1){return iso(Date.UTC(+d.slice(0,4),+d.slice(5,7)-1+n,1))}
+function shiftMonths(date,count){
+ const first=month(date,count)
+ const daysInMonth=(Date.parse(month(first))-Date.parse(first))/day
+ const dateOfMonth=Math.min(Number(date.slice(8)),daysInMonth)
+ return first.slice(0,8)+String(dateOfMonth).padStart(2,'0')
+}
 function interest(balance,from,to){
  let sum=0
  for(let y=+from.slice(0,4);y<=+to.slice(0,4);y++){
@@ -47,4 +53,33 @@ function project(entries=[],original=false){
  }
  while(balance>0&&rows.length<entries.length+120)scheduled()
  return {rows,total,end:rows.at(-1).date}
+}
+
+function projectPayment(entries,date,amount){
+ const item={date,amount,id:Symbol('preview')}
+ const forecast=project([...entries,item])
+ return {forecast,payment:forecast.rows.find(row=>row.id===item.id)}
+}
+
+function minimumExtraPayments(entries,current,date,regular,limit){
+ const projections=new Map()
+ function simulate(extra){
+  if(!projections.has(extra)){
+   projections.set(extra,projectPayment(entries,date,extra+regular).forecast.end)
+  }
+  return projections.get(extra)
+ }
+ return Array.from({length:6},(_,index)=>{
+  const months=index+1
+  const target=shiftMonths(current.end,-months)
+  // Even a full payoff cannot move the end date before the payment date.
+  if(date>target||limit<1)return {months,target,extra:null}
+  let low=1,high=limit
+  while(low<high){
+   const middle=Math.floor((low+high)/2)
+   if(simulate(middle)<=target)high=middle
+   else low=middle+1
+  }
+  return {months,target,extra:low,end:simulate(low)}
+ })
 }

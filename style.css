@@ -55,8 +55,8 @@ h2>svg{width:23px;height:23px}
 .field span{margin-right:auto;white-space:nowrap}
 .field strong,.field input,.field b{font-size:16px;font-weight:610}
 .field svg:last-of-type:not(:first-child){width:16px}
-#date{opacity:0;position:absolute;inset:0;width:100%;height:100%;cursor:pointer}
-#date::-webkit-calendar-picker-indicator{position:absolute;inset:0;width:100%;height:100%;margin:0;cursor:pointer}
+.field input[type="date"]{opacity:0;position:absolute;inset:0;width:100%;height:100%;cursor:pointer}
+.field input[type="date"]::-webkit-calendar-picker-indicator{position:absolute;inset:0;width:100%;height:100%;margin:0;cursor:pointer}
 #amount{width:52%;font-size:19px;text-align:right;outline:none}
 #quick{gap:8px;margin-bottom:18px}
 #quick button{background:var(--soft);font-size:13px;font-weight:560;height:35px;flex:1;border-radius:10px}
@@ -221,4 +221,87 @@ body:not(.locked) .lamps{animation:ignition 1.65s both}
 @keyframes tick{from{stroke-dashoffset:30}to{stroke-dashoffset:0}}
 @media(prefers-reduced-motion:reduce){
  .saved::after,#hero.pulse .track::after{display:none}
+}
+
+.planning-actions{
+ display:grid;
+ grid-template-columns:1fr 1fr;
+ gap:8px;
+ margin:6px 0 14px
+}
+.planning-actions button{
+ min-height:44px;
+ padding:7px;
+ border:1px solid var(--line);
+ border-radius:12px;
+ font-size:clamp(12px,1.5vw,14px);
+ font-weight:650
+}
+.planning-actions svg,.target-row svg,.planner-use svg{width:16px;height:16px}
+.planner-date{margin-bottom:4px}
+.planner-date strong{font-size:clamp(13px,3.8vw,16px)}
+.planner-baseline .row{
+ padding:8px 0;
+ min-height:38px;
+ font-size:13px;
+ border-bottom:1px solid var(--line)
+}
+.planner-baseline b{white-space:nowrap}
+.planner-intro,.planner-note{margin:10px 0;font-size:13px}
+.planner-note{
+ background:var(--soft);
+ padding:8px 12px;
+ border-radius:10px
+}
+.planner-note .cash{white-space:nowrap}
+.scenario-list{
+ display:grid;
+ grid-auto-flow:column;
+ grid-auto-columns:90%;
+ gap:10px;
+ overflow-x:auto;
+ overscroll-behavior-x:contain;
+ scroll-snap-type:x mandatory;
+ margin-top:12px;
+ padding:0 2px 6px
+}
+.scenario{
+ scroll-snap-align:start;
+ align-self:start;
+ border:1px solid var(--line);
+ border-radius:15px;
+ background:#fafafa;
+ padding:12px
+}
+.scenario .field{background:white;margin-bottom:3px;padding:0 10px}
+.scenario .field input{
+ width:100%;
+ font:650 16px Tektur,Onest,sans-serif;
+ text-align:right;
+ outline:none
+}
+.scenario .field span{font-size:12px}
+.scenario .row{padding:9px 0;min-height:39px;font-size:12px}
+.scenario .row b{font-size:13px}
+.scenario .row:last-of-type{border-bottom:0}
+.planner-use{font-size:13px;font-weight:650}
+.target-row{
+ display:flex;
+ width:100%;
+ align-items:center;
+ justify-content:space-between;
+ gap:8px;
+ text-align:left;
+ border-top:1px solid var(--line);
+ padding:9px 6px;
+ min-height:52px
+}
+.target-goal{display:grid;gap:3px}
+.target-goal small,.target-empty{font-size:12px;color:var(--muted)}
+.target-value{display:flex;align-items:center;gap:5px;font:650 16px Tektur,Onest,sans-serif}
+.target-value .cash{white-space:nowrap}
+.target-value svg{color:var(--muted)}
+@media(max-width:780px){
+ .planning-actions{margin:12px 0 0}
+ .planning-actions button{gap:5px}
 }
