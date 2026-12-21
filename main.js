@@ -23,6 +23,10 @@ let entries=JSON.parse(localStorage.getItem(key)||'[]'),plan,actual,next,last,tr
 function popup(title,body){$('heading').textContent=title;$('content').innerHTML=body;modal.showModal()}
 function toast(s){$('toast').textContent=s;$('toast').className='show';clearTimeout(timer);timer=setTimeout(()=>$('toast').className='',2600)}
 $('close').onclick=()=>modal.close()
+$('theme').onclick=()=>{
+ applyTheme(document.documentElement.dataset.theme!=='dark')
+ localStorage.setItem(themeKey,document.documentElement.dataset.theme)
+}
 const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)')
 
 // Keep the final amount in the DOM. Only the two temporary positions use CSS.
@@ -71,6 +75,7 @@ function sync(saved=false){
  $('overview').innerHTML='<h2>'+icon('ChartNoAxesCombined')+'Итоги кредита<button class="info" aria-label="Об экономии">'+icon('Info')+'</button></h2><div class="metrics">'+metric('Всего внесено',cash(paid))+metric('Из них проценты',cash(paid-loan.principal+last.balance))+metric('Переплата за срок',cash(plan.total))+metric('Экономия ≈',cash(original.total-plan.total))+'</div>'
  $('date').min=last.date;$('date').max=plan.end
  $('compare').disabled=$('targets').disabled=!next
+ refreshMonthlyPlan()
  choose(next?mode:'extra')
  display()
 }
@@ -238,6 +243,74 @@ function openPlanner(compare){
 }
 $('compare').onclick=()=>openPlanner(true)
 $('targets').onclick=()=>openPlanner(false)
+
+const budgetKey=key+'.monthly'
+let budget=Number(localStorage.getItem(budgetKey))||0
+
+function refreshMonthlyPlan(){
+ $('monthly').disabled=!next
+ const summary=$('monthly-summary')
+ if(!next||!budget){
+  summary.textContent=next?'Дата закрытия':'Кредит закрыт'
+  return
+ }
+ const forecast=project(entries,false,budget)
+ summary.innerHTML=cash(budget)+' → '+dateText(forecast.end)
+}
+
+$('monthly').onclick=()=>{
+ const minimum=Math.min(loan.monthly,next.cap)
+ popup('Ежемесячный план',
+  '<label class="field budget-field"><span>Всего в месяц</span>'+
+  '<input id="budget" inputmode="decimal" autocomplete="off" maxlength="15" aria-label="Всего в месяц"><b>₽</b></label>'+
+  '<p class="planner-note">Включая обязательный платёж. Расчёт с '+dateText(next.date)+' по датам графика.</p>'+
+  '<div id="budget-result" aria-live="polite"></div>'+
+  '<button class="primary" id="remember-budget">Запомнить план</button>'+
+  (budget?'<button class="wide" id="clear-budget">Убрать план</button>':''))
+ const input=$('budget')
+ if(document.body.classList.contains('hide'))input.type='password'
+ input.value=number((budget||Math.min(next.cap,Math.max(loan.monthly,5000000)))/100)
+ function calculate(){
+  const amount=parseAmount(input.value)
+  const result=$('budget-result')
+  $('remember-budget').disabled=amount<minimum
+  if(amount<minimum){
+   result.innerHTML='<p>Укажи не меньше '+cash(minimum)+' в месяц, чтобы покрыть платёж по графику.</p>'
+   return
+  }
+  const forecast=project(entries,false,amount)
+  const upcoming=forecast.rows.filter(row=>row.auto)
+  const final=upcoming.at(-1)
+  const saved=plan.total-forecast.total
+  result.innerHTML='<div class="payoff">'+metric('Прогноз закрытия',dateText(forecast.end,true))+'</div>'+
+   line('Осталось платежей',upcoming.length)+
+   line('Сокращение срока',forecast.end<plan.end?period(forecast.end,plan.end):'Без изменений')+
+   (upcoming.length>1&&upcoming[0].pay!==amount?line('Ближайший взнос',cash(upcoming[0].pay)):'')+
+   line('Последний взнос',cash(final.pay))+
+   line('Переплата за весь срок',cash(forecast.total))+
+   line('Экономия на процентах',cash(saved))+
+   (final.pay>amount?'<p>По графику последний взнос больше указанного бюджета.</p>':'')
+ }
+ input.onfocus=()=>input.select()
+ input.oninput=calculate
+ input.onblur=()=>{if(parseAmount(input.value))input.value=number(parseAmount(input.value)/100)}
+ function remember(amount){
+  try{
+   if(amount)localStorage.setItem(budgetKey,String(amount))
+   else localStorage.removeItem(budgetKey)
+  }catch{
+   alert('Не удалось сохранить план на устройстве.')
+   return
+  }
+  budget=amount
+  refreshMonthlyPlan()
+  modal.close()
+  toast(amount?'План сохранён':'План убран')
+ }
+ $('remember-budget').onclick=()=>remember(parseAmount(input.value))
+ if(budget)$('clear-budget').onclick=()=>remember(0)
+ calculate()
+}
 
 function commit(items,msg,saved=false){
  try{localStorage.setItem(key,JSON.stringify(items))}catch{return alert('Не удалось сохранить. Проверьте доступ к памяти устройства.')}

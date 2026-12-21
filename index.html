@@ -6,6 +6,18 @@
 <meta name="theme-color" content="#f7f7f7">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Civic">
+<script>
+function applyTheme(dark){
+ document.documentElement.dataset.theme=dark?'dark':'light'
+ document.querySelector('meta[name="theme-color"]').content=dark?'#101012':'#f7f7f7'
+}
+const systemTheme=matchMedia('(prefers-color-scheme: dark)')
+const themeKey='CivicFK7.theme'
+applyTheme((localStorage.getItem(themeKey)??(systemTheme.matches?'dark':'light'))==='dark')
+systemTheme.addEventListener('change',event=>{
+ if(!localStorage.getItem(themeKey))applyTheme(event.matches)
+})
+</script>
 <title>Civic FK7 · Автокредит</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon.png">
@@ -17,7 +29,11 @@
 <header><div class="wrap bar">
 <div class="brand"><i></i> Honda Civic <em>FK7</em></div>
 <nav><button data-page="0" class="active"><svg><use href="#LayoutGrid"/></svg>Обзор</button><button data-page="1"><svg><use href="#CalendarDays"/></svg>График</button><button data-page="2"><svg><use href="#History"/></svg>История</button></nav>
-<div class="actions"><button id="privacy" aria-label="Скрыть суммы"></button><button id="settings" aria-label="Настройки"><svg><use href="#Settings"/></svg></button></div>
+<div class="actions">
+<button id="theme" aria-label="Тёмная тема">
+<svg class="moon" aria-hidden="true" viewBox="0 0 24 24"><path d="M20.9 13.35A9 9 0 0 1 10.65 3.1a9 9 0 1 0 10.25 10.25Z"/></svg>
+<svg class="sun" aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></svg>
+</button><button id="privacy" aria-label="Скрыть суммы"></button><button id="settings" aria-label="Настройки"><svg><use href="#Settings"/></svg></button></div>
 </div></header>
 <main class="wrap">
 <section id="hero">
@@ -44,6 +60,7 @@
 <label class="field"><svg><use href="#Banknote"/></svg><span>Сумма</span><input id="amount" inputmode="decimal" aria-label="Сумма платежа" maxlength="15" autocomplete="off" placeholder="0"><b>₽</b></label>
 <div id="quick"><button data-add="5000">+5 000</button><button data-add="10000">+10 000</button><button data-add="20000">+20 000</button><button data-add="50000">+50 000</button></div>
 <div class="planning-actions">
+<button id="monthly"><svg aria-hidden="true"><use href="#CalendarDays"/></svg>План на месяц<span id="monthly-summary"></span><svg aria-hidden="true"><use href="#ChevronRight"/></svg></button>
 <button id="compare"><svg aria-hidden="true"><use href="#ChartNoAxesCombined"/></svg>Сравнить суммы</button>
 <button id="targets"><svg aria-hidden="true"><use href="#CalendarClock"/></svg>Сократить срок</button>
 </div>

@@ -16,7 +16,7 @@ function interest(balance,from,to){
  }
  return Math.round(balance*loan.rate/100*sum)
 }
-function project(entries=[],original=false){
+function project(entries=[],original=false,monthlyBudget=loan.monthly){
  let balance=loan.principal,date=loan.start,carry=0,total=0,rows=[]
  function post(d,amount,id,auto=false){
   const accrued=interest(balance,date,d)+carry,cap=balance+accrued
@@ -46,7 +46,9 @@ function project(entries=[],original=false){
  }
  function scheduled(){
   const dueTotal=balance+interest(balance,date,due)+carry
-  const amount=due===loan.last||dueTotal<=loan.monthly-regular?dueTotal:loan.monthly-regular
+  // A partial payment on this date already counts towards the monthly budget.
+  const available=monthlyBudget-regular
+  const amount=due===loan.last?dueTotal:Math.min(dueTotal,available)
   post(due,amount,null,true)
   regular=0
   due=month(due)
