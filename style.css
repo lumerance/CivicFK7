@@ -373,3 +373,63 @@ body:not(.locked) .lamps{animation:ignition 1.65s both}
  [data-theme=dark] button:not(.primary,.active):hover{background:#38383d}
  [data-theme=dark] .primary:hover{background:#d9d9df}
 }
+
+[hidden]{display:none!important}
+nav button{padding-inline:12px}
+@media(min-width:781px) and (max-width:1050px){
+ header .bar{height:110px;align-items:flex-start;padding-top:12px}
+ nav{bottom:8px}
+}
+@media(max-width:780px){
+ nav{padding-inline:2%;gap:2px}
+ nav button{width:25%;padding-inline:0}
+}
+.count-strip{
+ width:100%;margin-bottom:var(--gap);border:1px solid var(--line);border-radius:16px;
+ background:white;padding:13px 15px;font-size:14px
+}
+.count-strip strong{margin-left:auto;font-weight:650}
+.count-strip svg{width:17px}
+[data-theme=dark] .count-strip{background:var(--panel)}
+#analytics{margin-top:var(--gap)}
+.insight-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--gap)}
+.freedom{
+ display:flex;align-items:center;justify-content:space-between;margin-bottom:var(--gap);
+ background:linear-gradient(115deg,#161618,#323235);color:white;gap:10px
+}
+[data-theme=dark] .freedom{background:linear-gradient(115deg,#242426,#36363b)}
+.freedom strong{display:block;font:650 clamp(25px,7vw,39px) Tektur,Onest;letter-spacing:-.04em;margin:4px 0}
+.freedom .label{color:#d2d2d5}
+.freedom button{background:white;color:#171719;border-radius:13px;min-height:44px;padding:0 12px;flex-shrink:0}
+.insight-grid h2{margin-bottom:12px}
+.insight-grid .track{margin:10px 0 2px}
+.tally{margin-left:auto;font-size:15px;color:var(--muted)}
+.milestone{display:flex;align-items:center;gap:10px;color:var(--muted);min-height:39px;font-size:14px}
+.milestone span{margin-left:auto;display:grid;place-items:center;flex:none;width:20px;height:20px;border-radius:50%;border:1px solid var(--line)}
+.reached{color:var(--ink);font-weight:620}
+.reached span{background:var(--ink);color:var(--base,white)}
+.milestone svg{width:17px}
+#rates{display:flex;justify-content:space-between;margin:16px 0}
+#rates b{display:block;margin-top:3px;font-size:16px}
+.interest-card p{margin-bottom:0;font-size:13px}
+#accrued{font-variant-numeric:tabular-nums}
+.chart-values b{font-size:clamp(14px,4.2vw,19px)}
+.chart-values .label:before{content:'';display:inline-block;width:16px;border-top:2px solid var(--ink);margin-right:6px;vertical-align:middle}
+.chart-values .right .label:before{border-top:2px dashed var(--muted)}
+.plot{position:relative;margin:15px 5px 6px}
+#curves{width:100%;height:145px;display:block;overflow:visible}
+.guides{stroke:var(--line);stroke-width:1}
+.bank-line{stroke:var(--muted);stroke-dasharray:5 5}
+#chart-slider{position:absolute;inset:0;opacity:0;width:100%;height:100%;margin:0;cursor:crosshair;touch-action:pan-y}
+.plot:focus-within{outline:1px solid var(--muted);outline-offset:4px}
+.chart-dates{font-size:12px;color:var(--muted);margin:10px 0}
+#chart-date{color:var(--ink);font-weight:650;font-size:14px}
+@media(max-width:780px){
+ .insight-grid{grid-template-columns:minmax(0,1fr)}
+ .count-strip,.freedom{font-size:13px}
+}
+@media(max-width:370px){
+ .count-strip{gap:4px;padding-inline:8px;font-size:12px}
+ .freedom button{padding:0 8px}
+ .freedom button svg{display:none}
+}

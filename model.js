@@ -85,3 +85,20 @@ function minimumExtraPayments(entries,current,date,regular,limit){
   return {months,target,extra:low,end:simulate(low)}
  })
 }
+
+// Search in kopecks, including the potentially larger final bank installment.
+function budgetForDeadline(entries,current,deadline){
+ const first=current.rows.find(row=>row.auto)
+ const alreadyPaid=entries.reduce((sum,item)=>item.date===first.date?sum+item.amount:sum,0)
+ let high=first.cap+alreadyPaid
+ let low=Math.min(high,loan.monthly)
+ while(low<high){
+  const mid=Math.floor((low+high)/2)
+  const forecast=project(entries,false,mid)
+  const final=forecast.rows.at(-1)
+  const finalTotal=final.pay+(final.date===first.date?alreadyPaid:0)
+  if(forecast.end<=deadline&&finalTotal<=mid)high=mid
+  else low=mid+1
+ }
+ return low
+}

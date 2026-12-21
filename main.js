@@ -248,6 +248,7 @@ const budgetKey=key+'.monthly'
 let budget=Number(localStorage.getItem(budgetKey))||0
 
 function refreshMonthlyPlan(){
+ refreshCountdown()
  $('monthly').disabled=!next
  const summary=$('monthly-summary')
  if(!next||!budget){
@@ -261,6 +262,9 @@ function refreshMonthlyPlan(){
 $('monthly').onclick=()=>{
  const minimum=Math.min(loan.monthly,next.cap)
  popup('Ежемесячный план',
+  '<div class="switch"><button id="by-amount" class="active">По сумме</button><button id="by-date">По дате</button></div>'+
+  '<label class="field planner-date" id="deadline-field" hidden><span>Закрыть к</span><strong id="deadline-label"></strong>'+icon('CalendarDays')+
+  '<input type="date" id="deadline" aria-label="Закрыть к"></label>'+
   '<label class="field budget-field"><span>Всего в месяц</span>'+
   '<input id="budget" inputmode="decimal" autocomplete="off" maxlength="15" aria-label="Всего в месяц"><b>₽</b></label>'+
   '<p class="planner-note">Включая обязательный платёж. Расчёт с '+dateText(next.date)+' по датам графика.</p>'+
@@ -270,8 +274,32 @@ $('monthly').onclick=()=>{
  const input=$('budget')
  if(document.body.classList.contains('hide'))input.type='password'
  input.value=number((budget||Math.min(next.cap,Math.max(loan.monthly,5000000)))/100)
+ const deadline=$('deadline')
+ deadline.min=next.date
+ deadline.max=plan.end
+ deadline.value=budget?project(entries,false,budget).end:shiftMonths(plan.end,-12)
+ if(deadline.value<next.date)deadline.value=next.date
+ let reverse=false
+ function switchMode(byDate){
+  reverse=byDate
+  $('deadline-field').hidden=!reverse
+  input.parentElement.hidden=reverse
+  $('by-date').classList.toggle('active',reverse)
+  $('by-amount').classList.toggle('active',!reverse)
+  calculate()
+ }
+ $('by-amount').onclick=()=>switchMode(false)
+ $('by-date').onclick=()=>switchMode(true)
+ deadline.oninput=calculate
+ let amount
  function calculate(){
-  const amount=parseAmount(input.value)
+  $('deadline-label').textContent=deadline.value?dateText(deadline.value,true):'Выберите дату'
+  if(reverse&&(!deadline.value||!deadline.validity.valid)){
+   $('budget-result').innerHTML='<p>Выбери дату с '+dateText(next.date)+' по '+dateText(plan.end)+'.</p>'
+   $('remember-budget').disabled=true
+   return
+  }
+  amount=reverse?budgetForDeadline(entries,plan,deadline.value):parseAmount(input.value)
   const result=$('budget-result')
   $('remember-budget').disabled=amount<minimum
   if(amount<minimum){
@@ -282,7 +310,8 @@ $('monthly').onclick=()=>{
   const upcoming=forecast.rows.filter(row=>row.auto)
   const final=upcoming.at(-1)
   const saved=plan.total-forecast.total
-  result.innerHTML='<div class="payoff">'+metric('Прогноз закрытия',dateText(forecast.end,true))+'</div>'+
+  result.innerHTML='<div class="payoff">'+(reverse?metric('Минимум в месяц',cash(amount)):metric('Прогноз закрытия',dateText(forecast.end,true)))+'</div>'+
+   (reverse?line('Закрытие по графику взносов',dateText(forecast.end))+line('Сверх обычного платежа',cash(Math.max(0,amount-loan.monthly))):'')+
    line('Осталось платежей',upcoming.length)+
    line('Сокращение срока',forecast.end<plan.end?period(forecast.end,plan.end):'Без изменений')+
    (upcoming.length>1&&upcoming[0].pay!==amount?line('Ближайший взнос',cash(upcoming[0].pay)):'')+
@@ -304,17 +333,21 @@ $('monthly').onclick=()=>{
   }
   budget=amount
   refreshMonthlyPlan()
+  if(page===3)renderAnalytics()
   modal.close()
   toast(amount?'План сохранён':'План убран')
  }
- $('remember-budget').onclick=()=>remember(parseAmount(input.value))
+ $('remember-budget').onclick=()=>remember(amount)
  if(budget)$('clear-budget').onclick=()=>remember(0)
  calculate()
 }
 
 function commit(items,msg,saved=false){
  try{localStorage.setItem(key,JSON.stringify(items))}catch{return alert('Не удалось сохранить. Проверьте доступ к памяти устройства.')}
- entries=items;modal.close();sync(saved);toast(msg)
+ const before=saved?achievements().filter(goal=>goal.done).map(goal=>goal.title):[]
+ entries=items;modal.close();sync(saved)
+ const unlocked=saved?achievements().filter(goal=>goal.done&&!before.includes(goal.title)):[]
+ toast(unlocked.length?msg+' · '+unlocked.map(goal=>goal.title).join(' · '):msg)
  if(saved){
   window.scrollTo({top:0,behavior:reducedMotion.matches?'instant':'smooth'})
   $('toast').classList.add('saved')
@@ -332,8 +365,12 @@ $('save').onclick=()=>{
  $('confirm').onclick=()=>{commit([...entries,...[...missing,r].map(x=>({date:x.date,amount:x.pay,id:crypto.randomUUID()}))],'Платёж сохранён',true)}
 }
 function display(){
- $('home').hidden=page!==0;$('list').hidden=!page
+ $('home').hidden=page!==0
+ $('hero').hidden=page===3
+ $('list').hidden=page!==1&&page!==2
+ $('analytics').hidden=page!==3
  document.querySelectorAll('nav button').forEach((el,i)=>el.classList.toggle('active',i===page))
+ if(page===3)return renderAnalytics()
  if(!page)return
  const history=page===2,rows=history?[...actual].reverse():plan.rows.filter(r=>r.auto)
  $('list').innerHTML='<h2>'+icon(history?'History':'CalendarDays')+(history?'История платежей':'График платежей')+'</h2>'+
@@ -374,5 +411,7 @@ const mobile=matchMedia('(max-width:780px)')
 function placeSave(){document.querySelector(mobile.matches?'.results':'.form').append($('save'))}
 mobile.addEventListener('change',placeSave)
 placeSave()
+$('count-strip').onclick=()=>document.querySelector('[data-page="3"]').click()
 sync()
+startAnalyticsClock()
 if('serviceWorker' in navigator&&location.protocol!=='file:')navigator.serviceWorker.register('./sw.js')
