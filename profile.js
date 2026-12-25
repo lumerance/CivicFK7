@@ -24,6 +24,14 @@ else{
    loan=data
    const plan=project()
    if(plan.rows.at(-1).balance!==0||plan.end!==data.last||plan.rows.at(-1).pay!==data.final)throw Error()
+   if(data.statement){
+    const historyKey='civic.v1.'+loan.start+'.'+loan.principal
+    const existing=JSON.parse(localStorage.getItem(historyKey)||'[]')
+    const updated=statementHistory(data,existing)
+    if(existing.length&&!confirm('Обновить записи по дату выписки включительно?'))return
+    localStorage.setItem(historyKey,JSON.stringify(updated))
+    delete data.statement
+   }
    localStorage.setItem(storageKey,JSON.stringify(data))
    launch()
   }catch{

@@ -375,7 +375,7 @@ function display(){
  const history=page===2,rows=history?[...actual].reverse():plan.rows.filter(r=>r.auto)
  $('list').innerHTML='<h2>'+icon(history?'History':'CalendarDays')+(history?'История платежей':'График платежей')+'</h2>'+
  (history?line('Внесено',cash(actual.reduce((v,r)=>v+r.pay,0)))+line('Экономия за весь срок ≈',cash(original.total-plan.total)):line('Осталось платежей',rows.length)+line('Осталось внести',cash(rows.reduce((v,r)=>v+r.pay,0)))+line('Из них проценты',cash(rows.reduce((v,r)=>v+r.fee,0))))+
- rows.map((r,i)=>'<details><summary class="split"><div>'+dateText(r.date,true)+(r.id==='bank'?'<div class="label">Из графика банка</div>':'')+'</div><b>'+cash(r.pay)+' '+icon('ChevronDown')+'</b></summary>'+line('В основной долг',cash(r.body))+line('Проценты',cash(r.fee))+line('Остаток',cash(r.balance))+
+ rows.map((r,i)=>'<details><summary class="split"><div>'+dateText(r.date,true)+(r.id==='bank'||entries.some(item=>item.id===r.id&&item.schedule)?'<div class="label">Из графика банка</div>':'')+'</div><b>'+cash(r.pay)+' '+icon('ChevronDown')+'</b></summary>'+line('В основной долг',cash(r.body))+line('Проценты',cash(r.fee))+line('Остаток',cash(r.balance))+
  (i===0&&history&&entries.length?'<button class="wide" id="undo">'+icon('Trash2')+'Удалить последний платёж</button>':'')+
  (i===0&&!history?'<button class="wide" id="apply">Внести по графику</button>':'')+'</details>').join('')
  if($('undo'))$('undo').onclick=()=>{popup('Удалить платёж?',line(dateText(last.date),cash(last.pay))+'<button id="yes" class="wide">Удалить</button>');$('yes').onclick=()=>commit(entries.slice(0,-1),'Платёж удалён')}
@@ -386,22 +386,34 @@ function privacy(hide){document.body.classList.toggle('hide',hide);$('privacy').
 $('privacy').onclick=()=>privacy(!document.body.classList.contains('hide'))
 privacy(false)
 document.addEventListener('click',e=>{if(e.target.closest('.info'))popup('Как считаем',
- '<p>Проценты начисляются на остаток долга за каждый день с учётом длины года. Платёж сначала покрывает начисленные проценты, затем уменьшает долг.</p><p>Досрочный взнос сокращает срок. Ежемесячный платёж сохраняется. Взнос в день планового платежа засчитывается в него, в другие дни считается дополнительным. При неполной оплате в графике остаётся разница.</p><p>Переплата включает все проценты за срок кредита. Экономия нового платежа сравнивается с текущим графиком. Общая экономия приблизительная. Исходного графика нет. Для сравнения взяты 60 платежей по 17-м числам с '+dateText(loan.firstDue)+', последний — по остатку.</p>'+line('План банка',cash(startPlan.total))+line('Экономия после выписки',cash(startPlan.total-plan.total))+'<p>Расчёт без штрафов и комиссий. Фактические суммы и даты уточняйте в банке.</p>')})
+ '<p>Проценты начисляются на остаток долга за каждый день с учётом длины года. Платёж сначала покрывает начисленные проценты, затем уменьшает долг.</p><p>Досрочный взнос сокращает срок. Ежемесячный платёж сохраняется. Взнос в день планового платежа засчитывается в него. Для досрочных взносов в другие дни расчёт предполагает сохранение ближайшего платежа. Обнулённые платежи и особый последний взнос учитываются при загрузке уточнённого графика. При неполной оплате в графике остаётся разница.</p><p>Переплата включает все проценты за срок кредита. Экономия нового платежа сравнивается с текущим графиком. Общая экономия приблизительная. Исходного графика нет. Для сравнения взяты 60 платежей по 17-м числам с '+dateText(loan.firstDue)+', последний — по остатку.</p>'+line('План банка',cash(startPlan.total))+line('Экономия после выписки',cash(startPlan.total-plan.total))+'<p>Расчёт без штрафов и комиссий. Фактические суммы и даты уточняйте в банке.</p>')})
 $('settings').onclick=()=>{
  popup('Параметры кредита',line('Сумма кредита',cash(loan.principal))+line('Дата выдачи',dateText(loan.start))+line('Исходный срок','5 лет')+line('Ставка',String(loan.rate).replace('.',',')+'%')+line('Платёж',cash(loan.monthly))+line('Ближайший по графику',next?dateText(next.date):'—')+
+ '<button class="wide" id="reconcile">'+icon('CalendarCheck')+'Сверить с банком</button>'+
+ '<input id="statement" type="file" accept=".json,application/json" hidden>'+
  '<p>История хранится только на этом устройстве. Сохраняйте копию перед очисткой данных или переносом на другой телефон.</p><button class="wide" id="export">'+icon('Download')+'Скачать копию</button><button class="wide" id="import">'+icon('Upload')+'Восстановить из файла</button><input id="backup" type="file" accept=".json" hidden><div id="activation"></div>')
+ $('reconcile').onclick=()=>$('statement').click()
+ $('statement').onchange=async event=>{
+  const file=event.target.files[0]
+  if(!file)return
+  try{
+   const data=JSON.parse(await file.text())
+   const merged=statementHistory(data,entries)
+   const cutoff=data.statement.at(-1)
+   const message='Обновить историю по '+dateText(cutoff.date)+' включительно? Более поздние записи сохранятся. Следующий платёж по выписке — '+dateText(cutoff.schedule.next)+', последний — '+dateText(cutoff.schedule.last)+'.'
+   if(confirm(message))commit(merged,'График обновлён')
+  }catch{
+   alert('Проверь JSON с графиком банка и более поздние платежи. История сохранена без изменений.')
+  }
+  event.target.value=''
+ }
  $('export').onclick=()=>{let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify({key,entries})],{type:'application/json'}));a.download='civic-'+last.date+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),10000)}
  $('import').onclick=()=>$('backup').click()
  $('backup').onchange=async e=>{
  try{
   const data=JSON.parse(await e.target.files[0].text()),items=data.entries
   if(data.key!==key||!Array.isArray(items)||items.length>3000)throw Error()
-  const clean=items.map(({amount,date},i)=>{
-   if(!Number.isSafeInteger(amount)||amount<=0||typeof date!=='string'||date<(items[i-1]?.date||loan.initial)||date>loan.last||iso(date)!==date)throw Error()
-   return {date,amount,id:crypto.randomUUID()}
-  })
-  const check=project(clean).rows.slice(1,1+clean.length)
-  if(check.some((r,i)=>r.auto||r.pay!==clean[i].amount))throw Error()
+  const clean=validateHistory(items)
   if(confirm('Заменить текущую историю копией? Добавленных платежей в копии — '+clean.length))commit(clean,'Копия восстановлена')
  }catch{alert('Файл повреждён или относится к другому кредиту.')}
  }

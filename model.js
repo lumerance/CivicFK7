@@ -35,20 +35,26 @@ function project(entries=[],original=false,monthlyBudget=loan.monthly){
   return {rows,total,end:date}
  }
  post(loan.initial,loan.paid,'bank')
- let due=loan.next,regular=0
+ let due=loan.next,regular=0,maturity=loan.last
  for(const item of [...entries].sort((a,b)=>a.date.localeCompare(b.date))){
   while(due<item.date&&balance) scheduled()
   post(item.date,item.amount,item.id)
-  if(item.date===due){
+  // A revised statement can waive a due date and set a larger final installment.
+  // Leave the interest start date at the actual payment, even across a waived month.
+  if(item.schedule){
+   due=item.schedule.next
+   maturity=item.schedule.last
+   regular=0
+  }else if(item.date===due){
    regular+=item.amount
-   if((regular>=loan.monthly&&due!==loan.last)||!balance){due=month(due);regular=0}
+   if((regular>=loan.monthly&&due!==maturity)||!balance){due=month(due);regular=0}
   }
  }
  function scheduled(){
   const dueTotal=balance+interest(balance,date,due)+carry
   // A partial payment on this date already counts towards the monthly budget.
   const available=monthlyBudget-regular
-  const amount=due===loan.last?dueTotal:Math.min(dueTotal,available)
+  const amount=due===maturity?dueTotal:Math.min(dueTotal,available)
   post(due,amount,null,true)
   regular=0
   due=month(due)
@@ -101,4 +107,41 @@ function budgetForDeadline(entries,current,deadline){
   else low=mid+1
  }
  return low
+}
+
+function validateHistory(items){
+ if(!Array.isArray(items)||items.length>3000)throw Error('Invalid history')
+ const clean=[]
+ for(const item of items){
+  const {date,amount,schedule}=item
+  if(!Number.isSafeInteger(amount)||amount<=0||typeof date!=='string'||
+     date<(clean.at(-1)?.date||loan.initial)||date>loan.last||iso(date)!==date)throw Error('Invalid payment')
+  const entry={date,amount,id:crypto.randomUUID()}
+  clean.push(entry)
+  if(schedule){
+   const {next,last,final,balance}=schedule
+   for(const due of [next,last]){
+    if(typeof due!=='string'||!/^\d{4}-\d{2}-01$/.test(due)||iso(due)!==due)throw Error('Invalid date')
+   }
+   if(next<=date||last<next||last>loan.last)throw Error('Invalid schedule')
+   entry.schedule={next,last,final,balance}
+   const revised=project(clean)
+   const future=revised.rows.filter(row=>row.auto)
+   if(future[0]?.date!==next||revised.end!==last||future.at(-1)?.pay!==final||
+      revised.rows[clean.length]?.balance!==balance)throw Error('Schedule mismatch')
+  }
+ }
+ const payments=project(clean).rows.slice(1,1+clean.length)
+ if(payments.some((row,i)=>row.auto||row.pay!==clean[i].amount))throw Error('History mismatch')
+ return clean
+}
+
+function statementHistory(data,existing){
+ for(const field of ['principal','rate','start','initial','paid','firstDue','next','monthly','last','final']){
+  if(data[field]!==loan[field])throw Error('Different loan')
+ }
+ const cutoff=data.statement.at(-1)
+ if(!cutoff?.schedule)throw Error('Missing schedule')
+ const later=existing.filter(item=>item.date>cutoff.date)
+ return validateHistory([...data.statement,...later])
 }
